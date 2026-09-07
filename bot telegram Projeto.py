@@ -5,6 +5,8 @@ import datetime
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import math
+import traceback
 
 
 bot = telebot.TeleBot('PRIVATE TOKEN')
@@ -304,7 +306,7 @@ def opcao71(mensagem):
     bot.register_next_step_handler(mensagem,descobrir_mês_e_enviar_imagem)
 
 
-@bot.message_handler(commands=['opcao2'])            
+@bot.message_handler(commands=['opcao72'])            
 def opcao72(mensagem):
     num_mês = datetime.datetime.fromtimestamp(mensagem.date).month
     
@@ -361,71 +363,107 @@ def opcao72(mensagem):
         bot.send_photo(mensagem.chat.id, photo=buffer)
 
 
+
 @bot.message_handler(commands=['opcao8'])
-def opcao8 (mensagem):
-    mensagem=bot.send_message(mensagem.chat.id,"Olá, seja bem vindo a área de investimentos. Aqui vamos calcular de quanto tempo você irá atingir um patrimonio. Qual a sua meta ?")
-    bot.register_next_step_handler(mensagem,descobrindo_valor)
-    def descobrindo_valor(mensagem):
-        meta=mensagem.text.replace('R$', '').strip()
-        mensagem=bot.send_message(mensagem.chat.id,"Quanto você tem inicialmente ?")
-        bot.register_next_step_handler(mensagem,descobrindo_patrimonio_inicial)
-        def descobrindo_patrimonio_inicial(mensagem,meta):
-            patrimonio_inicial=mensagem.text.replace("R$",'').strip()
-            mensagem=bot.send_message(mensagem.chat.id,"Quanto você está disposto a investir mensalmente ?")
-            bot.register_next_step_handler(mensagem,descobrindo_valor_mensal,meta,patrimonio_inicial)
-            def descobrindo_valor_mensal(mensagem,meta,patrimonio_inicial):
-                patrimonio_inicial2=patrimonio_inicial
-                valor_mensal=mensagem.text.replace("R$",'').strip()
-                i=0
-                while (patrimonio_inicial<meta):
-                    patrimonio_inicial=patrimonio_inicial+patrimonio_inicial*0.01+valor_mensal
-                    i=i+1
-                bot.send_message(mensagem.chat.id,f"Considerando um rendimento médio de 1% ao mês, em {i} meses você atingirá sua meta!")
-                #vamos agora montar 2 gráficos, um daqueles de linha para mostrar até x anos o crescimento patrimonial dela, e outro sem os juros compostos, para ver a disparidade..
-                quantidade_anos=int ((i/12)+1)
-                data_mensagem = datetime.datetime.fromtimestamp(mensagem.date)
-                ano_da_mensagem = data_mensagem.year
-                anos=[]
-                valor_por_ano_tabela1=[]#essa será a tabela do juros compostos
-                valor_por_ano_tabela2=[]#essa será a tabela que não tem juros compostos
-                montante1=0
-                montante2=0
-                for j in range(0,quantidade_anos):
-                    
-                    anos.append(ano_da_mensagem+1)
-                    #Aqui precisa usar aquela formula do montante
-                    for t in range(1,13):
-                        valor_mensal=valor_mensal+valor_mensal*0.01+valor mensal
-                    montante1=montante1+(patrimonio_inicial2*1,1268)+valor_mensal #1,1268 porque a taxa de cada mês a 1% no final fica 12,68%
-                    valor_por_ano_tabela1.append(montante1)
-
-                    montante2=montante2+patrimonio_inicial2+(12*valor_mensal)
-                    
-                    valor_por_ano_tabela2.append(montante2)
+def opcao8(mensagem):
+    mensagem = bot.send_message(mensagem.chat.id, "Qual é a sua meta de patrimônio? \nExemplo: R$100000")
+    bot.register_next_step_handler(mensagem, descobrindo_valor)
 
 
-                plt.figure()
-                plt.plot(anos, valor_por_ano_tabela1, marker='o', color='b', linestyle='-')
-                plt.title(f"Crescimento de Patrimonio Anual")
-                plt.xlabel('Anos')
-                plt.ylabel('Valores (R$)')
-                plt.grid(True)
+def descobrindo_valor(mensagem):
+    try:
+        meta = float(mensagem.text.replace('R$', '').replace(',', '.').strip())
+        if meta <= 0:
+            bot.reply_to(mensagem, "A meta precisa ser maior que zero. Vamos tentar de novo, use /opcao8.")
+            return
+    except ValueError:
+        bot.reply_to(mensagem, "Valor inválido. Vamos tentar de novo, use /opcao8.")
+        return
 
-                buffer = io.BytesIO()
-                plt.savefig(buffer, format='png', bbox_inches='tight')
-                buffer.seek(0)
-                plt.close()
-
-                bot.send_photo(mensagem.chat.id, photo=buffer)
-
+    mensagem = bot.send_message(mensagem.chat.id, "Quanto você tem inicialmente?")
+    bot.register_next_step_handler(mensagem, descobrindo_patrimonio_inicial, meta)
 
 
+def descobrindo_patrimonio_inicial(mensagem, meta):
+    try:
+        patrimonio_inicial = float(mensagem.text.replace('R$', '').replace(',', '.').strip())
+        if patrimonio_inicial < 0:
+            bot.reply_to(mensagem, "O valor não pode ser negativo. Vamos tentar de novo, use /opcao8.")
+            return
+    except ValueError:
+        bot.reply_to(mensagem, "Valor inválido. Vamos tentar de novo, use /opcao8.")
+        return
+
+    mensagem = bot.send_message(mensagem.chat.id, "Quanto você está disposto a investir mensalmente?")
+    bot.register_next_step_handler(mensagem, descobrindo_valor_mensal, meta, patrimonio_inicial)
 
 
-                plt.plot(eixo  x,eixo y)
-                plt.xlabel(nome do eixo x)
-                plt.ylabel(nome do eixo y)
+def descobrindo_valor_mensal(mensagem, meta, patrimonio_inicial):
+    try:
+        valor_mensal = float(mensagem.text.replace('R$', '').replace(',', '.').strip())
+    except ValueError:
+        bot.reply_to(mensagem, "Valor inválido. Vamos tentar de novo, use /opcao8.")
+        return
+
+    try:
+        if valor_mensal <= 0 and patrimonio_inicial * 0.01 <= 0:
+            bot.reply_to(mensagem, "Com aporte mensal zero e sem juros sobre o valor inicial, a meta nunca é atingida. Informe um valor mensal maior que zero.")
+            return
+
+        montante = patrimonio_inicial
+        meses_necessarios = 0
+        LIMITE_MESES = 1200
+        while montante < meta and meses_necessarios < LIMITE_MESES:
+            montante = montante * 1.01 + valor_mensal
+            meses_necessarios += 1
+
+        if meses_necessarios >= LIMITE_MESES:
+            bot.reply_to(mensagem, "Com esses valores, a meta não seria atingida em um prazo razoável. Tente um aporte mensal maior.")
+            return
+
+        quantidade_anos = math.ceil(meses_necessarios / 12)
+        ano_da_mensagem = datetime.datetime.fromtimestamp(mensagem.date).year
+
+        anos, com_juros, sem_juros = [], [], []
+        montante_com_juros = patrimonio_inicial
+        montante_sem_juros = patrimonio_inicial
+
+        for ano in range(quantidade_anos):
+            for _ in range(12):
+                montante_com_juros = montante_com_juros * 1.01 + valor_mensal
+                montante_sem_juros = montante_sem_juros + valor_mensal
+            anos.append(ano_da_mensagem + ano)
+            com_juros.append(montante_com_juros)
+            sem_juros.append(montante_sem_juros)
+
+        plt.figure()
+        plt.plot(anos, com_juros, marker='o', label='Com juros (1%/mês)')
+        plt.plot(anos, sem_juros, marker='o', linestyle='--', label='Sem juros')
+        plt.axhline(y=meta, color='r', linestyle=':', label='Meta')
+        plt.title("Crescimento Patrimonial com Juros Compostos")
+        plt.xlabel("Anos")
+        plt.ylabel("Patrimônio (R$)")
+        plt.legend()
+        plt.grid(True)
+
+        buffer = io.BytesIO()
+        plt.savefig(buffer, format='png', bbox_inches='tight')
+        buffer.seek(0)
+        plt.close()
+
+        bot.send_photo(mensagem.chat.id,photo=buffer,caption=f"Nessas condições, sua meta de R${meta:.2f} seria atingida em ~{meses_necessarios} meses (por volta de {quantidade_anos} ano(s)).")
+
+        buffer.close()
+
+    except Exception as e:
+        # Isso vai te mostrar o erro exato direto no Telegram
+        erro_detalhado = traceback.format_exc()
+        print(erro_detalhado)  # ainda tenta imprimir no console
+        bot.send_message(mensagem.chat.id, f"Ocorreu um erro:\n`{str(e)}`", parse_mode="Markdown")
 
 
+#sonho da opção9, criar um arquivo para historico de transações
 
+        
+    
 bot.polling()
