@@ -1,7 +1,4 @@
-"""Todas as opções (comandos) do bot. Execute: python opcoes.py
 
-A ordem dos handlers importa: o telebot usa o primeiro que combinar, então a
-resposta para "mensagem desconhecida" fica sempre por ÚLTIMO."""
 import os
 import re
 import math
@@ -19,9 +16,7 @@ from dados import (arquivo_planilha, carregar_planilha, salvar_planilha,
                    arquivo_historico, registrar_historico, enviar_grafico_png)
 
 
-# ======================================================================
-# MENU: /start, /menu, /cancelar
-# ======================================================================
+
 
 @bot.message_handler(commands=['start', 'menu'])
 def responder(mensagem):
@@ -50,9 +45,7 @@ def cancelar(mensagem):
                      reply_markup=types.ReplyKeyboardRemove())
 
 
-# ======================================================================
-# CADASTRO: /opcao0, /meuid, /usuarios
-# ======================================================================
+
 
 @bot.message_handler(commands=['opcao0'])
 @protegido
@@ -63,12 +56,12 @@ def opcao0(mensagem):
 @etapa
 def cadastro(mensagem):
     email = (mensagem.text or '').strip()
-    # Confere se tem o formato nome@site.dominio (um sticker chega com texto vazio).
+
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
         perguntar_de_novo(mensagem, f'"{email}" não parece um email válido. Exemplo: nome@gmail.com', cadastro)
         return
 
-    # Se o usuário usar /opcao0 de novo, não recria a planilha zerada.
+
     if os.path.exists(arquivo_planilha(mensagem)):
         bot.send_message(mensagem.chat.id, "Você já tem cadastro! Use /menu para ver as opções.")
         return
@@ -77,8 +70,6 @@ def cadastro(mensagem):
     bot.send_message(mensagem.chat.id, f"Seu email é {email}. Cadastro criado! Use /opcao3 para adicionar saldo.")
     registrar_historico(mensagem, "Cadastro criado")
 
-    # Registra o novo usuário e avisa o admin. Fica depois de criar a planilha:
-    # se o registro falhar, o usuário já está cadastrado e o erro vai só para o terminal.
     try:
         total = registrar_usuario(mensagem, email)
     except Exception:
@@ -87,7 +78,6 @@ def cadastro(mensagem):
     usuario = mensagem.from_user
     arroba = f" (@{usuario.username})" if usuario.username else ""
     nome = f"{usuario.first_name or ''} {usuario.last_name or ''}".strip()
-    avisar_admin(f"🆕 Novo cadastro: {nome}{arroba}\n👥 Total de usuários: {total}")
 
 
 @bot.message_handler(commands=['meuid'])
@@ -99,8 +89,6 @@ def meuid(mensagem):
 @bot.message_handler(commands=['usuarios'])
 @protegido
 def usuarios(mensagem):
-    # Relatório de cadastros, só para o admin. Para os outros, o bot responde
-    # como se o comando não existisse.
     if ADMIN_ID is None or mensagem.from_user.id != ADMIN_ID:
         bot.reply_to(mensagem, "O comando /usuarios não existe. Use /menu para ver as opções.")
         return
@@ -123,7 +111,7 @@ def usuarios(mensagem):
     ultimos = "\n".join(f"• {u.get('data', '')} — {u.get('nome', '')} {u.get('usuario', '')}".rstrip()
                          for u in lista[-5:])
     bot.send_message(mensagem.chat.id,
-                     f"👥 Total de usuários: {len(lista)}\n"
+                     f" Total de usuários: {len(lista)}\n"
                      f"Hoje: {hoje_total}\n"
                      f"Últimos 7 dias: {semana_total}\n\n"
                      f"Últimos cadastros:\n{ultimos}")
@@ -131,11 +119,6 @@ def usuarios(mensagem):
         bot.send_document(mensagem.chat.id, arquivo, visible_file_name="usuarios.csv")
 
 
-# ======================================================================
-# FINANÇAS: /opcao1 a /opcao6
-# ======================================================================
-
-# ---------------------------------------------------------------- /opcao1
 @bot.message_handler(commands=['opcao1'])
 @protegido
 def opcao1(mensagem):
@@ -145,7 +128,7 @@ def opcao1(mensagem):
     bot.send_message(mensagem.chat.id, f'Esse é o seu saldo atual ({mês}): R$ {saldo:.2f}')
 
 
-# ---------------------------------------------------------------- /opcao2
+
 @bot.message_handler(commands=['opcao2'])
 @protegido
 def opcao2(mensagem):
@@ -160,7 +143,6 @@ def mostrar_gastos(mensagem):
         perguntar_de_novo(mensagem, "Esse mês não existe. Escolha um dos botões.", mostrar_gastos, opcoes=MESES)
         return
 
-    # A planilha é lida depois da pergunta, para os dados estarem atualizados.
     planilha_df = carregar_planilha(mensagem)
 
     texto = f"Esses foram seus gastos em {mês}:\n"
@@ -173,7 +155,6 @@ def mostrar_gastos(mensagem):
     bot.send_message(mensagem.chat.id, texto, reply_markup=types.ReplyKeyboardRemove())
 
 
-# ---------------------------------------------------------------- /opcao3
 @bot.message_handler(commands=['opcao3'])
 @protegido
 def opcao3(mensagem):
@@ -198,7 +179,7 @@ def processar_saldo(mensagem):
     bot.send_message(mensagem.chat.id, f"Esse é o seu saldo atual, após o depósito: R$ {saldo:.2f}")
 
 
-# ---------------------------------------------------------------- /opcao4
+
 @bot.message_handler(commands=['opcao4'])
 @protegido
 def opcao4(mensagem):
@@ -223,21 +204,21 @@ def valor_despesa(mensagem, gasto):
         perguntar_de_novo(mensagem, str(erro), valor_despesa, gasto)
         return
 
-    # A planilha é lida só agora, para não sobrescrever operações feitas no meio tempo.
+
     planilha_df = carregar_planilha(mensagem)
     mês = mes_atual(mensagem)
 
-    # O gasto é SOMADO na linha dele e descontado do saldo final (recalculado).
+
     planilha_df.loc[planilha_df[" "] == gasto, mês] += valor_gasto
     saldo_final = recalcular_saldo_final(planilha_df, mês)
     salvar_planilha(mensagem, planilha_df)
     registrar_historico(mensagem, f"Despesa com {gasto}: -R$ {valor_gasto:.2f} | Saldo: R$ {saldo_final:.2f}")
     bot.send_message(mensagem.chat.id, f'Computamos na planilha seu gasto de R$ {valor_gasto:.2f} com {gasto}')
-    aviso = "\n⚠️ Atenção: seu saldo está negativo!" if saldo_final < 0 else ""
+    aviso = "\n Atenção: seu saldo está negativo!" if saldo_final < 0 else ""
     bot.send_message(mensagem.chat.id, f'Seu saldo atual é R$ {saldo_final:.2f}{aviso}')
 
 
-# ---------------------------------------------------------------- /opcao5
+
 @bot.message_handler(commands=['opcao5'])
 @protegido
 def opcao5(mensagem):
@@ -248,8 +229,7 @@ def opcao5(mensagem):
         bot.send_document(mensagem.chat.id, planilha, visible_file_name="financas.xlsx", caption="Aqui está a sua planilha.")
 
 
-# ---------------------------------------------------------------- /opcao6
-# Sequência: mês -> item -> confirmar (Sim/Não) -> novo valor -> grava e recalcula o saldo.
+
 @bot.message_handler(commands=['opcao6'])
 @protegido
 def corrigindo_erro(mensagem):
@@ -311,9 +291,6 @@ def valor_correto(mensagem, mês, item):
     bot.send_message(mensagem.chat.id, f"Pronto! {item} em {mês} agora é R$ {novo_valor:.2f}.\nSeu saldo final de {mês} ficou R$ {saldo_final:.2f}")
 
 
-# ======================================================================
-# ANÁLISE DOS GASTOS: /opcao7, /opcao71, /opcao72
-# ======================================================================
 
 @bot.message_handler(commands=['opcao7'])
 @protegido
@@ -337,10 +314,8 @@ def descobrir_mês_e_enviar_imagem(mensagem):
         return
     planilha_df = carregar_planilha(mensagem)
 
-    # Cada gasto é buscado pelo nome (e não pela posição da linha).
     valores_gastos = [valor_na_planilha(planilha_df, gasto, mês) for gasto in GASTOS]
 
-    # Um gráfico com tudo zerado não mostra nada; é melhor avisar o usuário.
     if sum(valores_gastos) == 0:
         bot.send_message(mensagem.chat.id, f"Você não registrou gastos em {mês}. Use /opcao4 para registrar.",
                          reply_markup=types.ReplyKeyboardRemove())
@@ -383,10 +358,6 @@ def enviar_grafico(mensagem, num_mês):
     plt.grid(True)
     enviar_grafico_png(mensagem.chat.id)
 
-
-# ======================================================================
-# INVESTIMENTOS: /opcao8
-# ======================================================================
 
 @bot.message_handler(commands=['opcao8'])
 @protegido
@@ -472,9 +443,6 @@ def descobrindo_valor_mensal(mensagem, meta, patrimonio_inicial):
     enviar_grafico_png(mensagem.chat.id, f"Nessas condições, sua meta de R${meta:.2f} seria atingida em ~{meses_necessarios} meses (por volta de {quantidade_anos} ano(s)).")
 
 
-# ======================================================================
-# HISTÓRICO: /opcao9
-# ======================================================================
 
 @bot.message_handler(commands=['opcao9'])
 @protegido
@@ -488,10 +456,9 @@ def opcao9(mensagem):
     with open(arquivo, encoding='utf-8') as f:
         linhas = f.read().splitlines()
 
-    # O Telegram só aceita mensagens de até 4096 caracteres: mostra as últimas 20
-    # movimentações e manda o histórico completo como arquivo.
+
     ultimas = linhas[-20:]
-    bot.send_message(mensagem.chat.id, f"📜 Suas últimas {len(ultimas)} movimentações (de {len(linhas)} no total):\n\n"
+    bot.send_message(mensagem.chat.id, f" Suas últimas {len(ultimas)} movimentações (de {len(linhas)} no total):\n\n"
                                        + "\n".join(ultimas))
     if len(linhas) > 20:
         with open(arquivo, 'rb') as f:
@@ -499,9 +466,7 @@ def opcao9(mensagem):
                               caption="Aqui está o seu histórico completo.")
 
 
-# ======================================================================
-# MENSAGENS DESCONHECIDAS (sempre por último)
-# ======================================================================
+
 
 @bot.message_handler(func=lambda mensagem: True,
                      content_types=['text', 'photo', 'sticker', 'document', 'audio', 'voice', 'video', 'location', 'contact'])
