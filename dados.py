@@ -1,4 +1,4 @@
-"""Dados: planilha de cada usuário, contagem de usuários, histórico e gráficos."""
+
 import io
 import os
 import csv
@@ -8,18 +8,18 @@ import datetime
 import traceback
 import pandas as pd
 import matplotlib
-matplotlib.use('Agg')  # sem janela, necessário para rodar em servidor
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from telebot import types
+
+#Importando dos outros arquivos funções necessárias.
 
 from config import (bot, ADMIN_ID, ARQUIVO_USUARIOS, COLUNAS_USUARIOS,
                     MESES, GASTOS, LINHAS_PLANILHA)
 from excecoes import ErroAmigavel
 
 
-# ======================================================================
-# PLANILHA
-# ======================================================================
+
 
 def arquivo_planilha(mensagem):
     # Usa o id do Telegram (único por usuário), e não o primeiro nome.
@@ -37,14 +37,12 @@ def carregar_planilha(mensagem):
     except (zipfile.BadZipFile, ValueError):
         raise ErroAmigavel("Sua planilha parece estar danificada. Fale com o administrador do bot.")
 
-    # Se alguém editar a planilha à mão e apagar uma linha ou coluna, avisa em vez de dar erro.
     faltando = [linha for linha in LINHAS_PLANILHA if linha not in planilha_df.get(" ", pd.Series()).values]
     faltando += [mês for mês in MESES if mês not in planilha_df.columns]
     if faltando:
         raise ErroAmigavel(f"Sua planilha está incompleta (faltando: {', '.join(faltando)}). Fale com o administrador do bot.")
 
-    # Converte os meses para decimal (o Excel devolve colunas só com zeros como
-    # inteiros e o pandas recusaria gravar centavos). Textos viram 0.
+
     planilha_df[MESES] = planilha_df[MESES].apply(pd.to_numeric, errors='coerce').fillna(0).astype(float)
     return planilha_df
 
@@ -57,7 +55,6 @@ def salvar_planilha(mensagem, planilha_df):
 
 
 def criar_planilha_vazia():
-    # Cada mês tem um zero para cada linha, sempre do mesmo tamanho.
     finanças = {" ": LINHAS_PLANILHA}
     for mês in MESES:
         finanças[mês] = [0.0] * len(LINHAS_PLANILHA)
@@ -69,16 +66,14 @@ def valor_na_planilha(planilha_df, linha, mês):
 
 
 def recalcular_saldo_final(planilha_df, mês):
-    # Saldo final = depositado - soma dos gastos. Sempre recalculado.
+
     total_gastos = sum(valor_na_planilha(planilha_df, gasto, mês) for gasto in GASTOS)
     depositado = valor_na_planilha(planilha_df, "Saldo depositado", mês)
     planilha_df.loc[planilha_df[" "] == "Saldo final", mês] = depositado - total_gastos
     return depositado - total_gastos
 
 
-# ======================================================================
-# CONTAGEM DE USUÁRIOS
-# ======================================================================
+
 
 trava_usuarios = threading.Lock()  # evita dois cadastros gravando no arquivo ao mesmo tempo
 
@@ -92,8 +87,6 @@ def ler_usuarios():
 
 
 def registrar_usuario(mensagem, email):
-    # Acrescenta uma linha no usuarios.csv e devolve quantos usuários existem.
-    # O arquivo usa ";" e utf-8-sig para abrir certinho no Excel em português.
     usuario = mensagem.from_user
     with trava_usuarios:
         arquivo_novo = not os.path.exists(ARQUIVO_USUARIOS)
@@ -111,21 +104,7 @@ def registrar_usuario(mensagem, email):
         return len(ler_usuarios())
 
 
-def avisar_admin(texto):
-    # O aviso para o admin nunca pode atrapalhar o cadastro do usuário. Se falhar
-    # (admin não configurado, ou o admin nunca mandou /start ao bot), o erro só
-    # aparece no terminal.
-    if ADMIN_ID is None:
-        return
-    try:
-        bot.send_message(ADMIN_ID, texto)
-    except Exception as erro:
-        print(f"Não consegui avisar o admin: {erro}")
 
-
-# ======================================================================
-# HISTÓRICO DE MOVIMENTAÇÕES
-# ======================================================================
 
 def arquivo_historico(mensagem):
     return f"historico_{mensagem.from_user.id}.txt"
@@ -141,9 +120,7 @@ def registrar_historico(mensagem, descricao):
         print(traceback.format_exc())
 
 
-# ======================================================================
-# GRÁFICOS
-# ======================================================================
+
 
 def enviar_grafico_png(chat_id, legenda=None):
     buffer = io.BytesIO()
