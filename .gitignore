@@ -4,3 +4,4 @@ token.txt
 historico_*.txt
 usuarios.csv
 __pycache__/
+dados/

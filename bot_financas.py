@@ -18,27 +18,38 @@ import traceback
 from zoneinfo import ZoneInfo
 
 
+PASTA_DO_BOT = os.path.dirname(os.path.abspath(__file__))
+
+
 def _ler_token():
     token = os.environ.get('BOT_TOKEN')
     if token:
         return token.strip()
     try:
-        with open('token.txt', encoding='utf-8') as arquivo:
+        with open(os.path.join(PASTA_DO_BOT, 'token.txt'), encoding='utf-8') as arquivo:
             return arquivo.read().strip()
     except FileNotFoundError:
         raise SystemExit("Token não encontrado. Defina a variável de ambiente BOT_TOKEN "
                          "ou crie um arquivo token.txt com o token do bot.")
 
 
-bot = telebot.TeleBot(_ler_token())
+# Contas gratuitas da PythonAnywhere só acessam a internet pelo proxy deles.
+if 'PYTHONANYWHERE_DOMAIN' in os.environ:
+    telebot.apihelper.proxy = {'https': 'http://proxy.server:3128'}
+
+# threaded=False: no modo webhook cada mensagem é respondida dentro da própria requisição.
+bot = telebot.TeleBot(_ler_token(), threaded=False)
 
 _admin = os.environ.get('ADMIN_ID', '1240604356').strip()
 ADMIN_ID = int(_admin) if _admin else None
 
 FUSO = ZoneInfo(os.environ.get('FUSO_HORARIO', 'America/Sao_Paulo'))
 
-PASTA_DADOS = os.environ.get('PASTA_DADOS', '.')
+PASTA_DADOS = os.environ.get('PASTA_DADOS', os.path.join(PASTA_DO_BOT, 'dados'))
 os.makedirs(PASTA_DADOS, exist_ok=True)
+
+# Guarda em disco em que pergunta cada usuário está, para não perder conversas quando o site reinicia.
+bot.enable_save_next_step_handlers(delay=1, filename=os.path.join(PASTA_DADOS, 'etapas.save'))
 
 ARQUIVO_USUARIOS = os.path.join(PASTA_DADOS, 'usuarios.csv')
 COLUNAS_USUARIOS = ['data', 'id', 'nome', 'usuario', 'email']
@@ -756,5 +767,11 @@ def mensagem_desconhecida(mensagem):
 
 
 
+bot.load_next_step_handlers(filename=os.path.join(PASTA_DADOS, 'etapas.save'))
+
+
 if __name__ == '__main__':
+    # Para rodar no seu computador (sem webhook).
+    bot.remove_webhook()
+    bot.threaded = True
     bot.infinity_polling()
