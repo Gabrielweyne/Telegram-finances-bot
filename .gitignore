@@ -1,0 +1,6 @@
+token.txt
+.env
+*.xlsx
+historico_*.txt
+usuarios.csv
+__pycache__/
